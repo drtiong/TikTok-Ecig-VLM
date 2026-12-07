@@ -1,10 +1,8 @@
 # TikTok-Ecig-VLM
 
-Code, prompts and analysis scripts for the Doctor of Public Health (DrPH) thesis "Analyzing E-Cigarette Indirect Promotion Strategies in Malaysia's TikTok Videos" (Universiti Sains Malaysia).
+Code, prompts and analysis scripts for the Public Health research project "Analyzing E-Cigarette Indirect Promotional Strategies in Malaysia's TikTok Videos".
 
-The study evaluates whether the vision-language model Gemini 3.1 Pro (`gemini-3.1-pro-preview`) can classify five indirect e-cigarette promotion strategies (product placement, youth appeal, viral marketing, localization and event sponsorship) from sampled video frames, using manual content analysis with a structured codebook as the reference standard. The model is validated on 400 human-annotated videos and then deployed on 787 further videos, with misclassification-adjusted prevalence estimates and targeted human verification of flagged videos.
-
-Manuscript: [add citation / DOI / preprint link when available]
+The study evaluates whether the vision-language model Gemini 3.1 Pro (`gemini-3.1-pro-preview`) can classify five indirect e-cigarette promotion strategies (product placement, youth appeal, viral marketing, localization and event sponsorship) from sampled video frames with a structured codebook and compared against human annotation (manual content analysis) as the reference standard. The model is validated on 400 human-annotated videos and then deployed on 787 unlabelled videos, with misclassification-adjusted prevalence estimates and targeted human verification of model-flagged videos with rare strategies.
 
 ## Data availability
 
@@ -110,5 +108,5 @@ Validation metrics, majority-class baseline, creator clustering, Bayesian miscla
 
 ## Responsible use
 
-This is research code. Model flags are intended to prioritise videos for human review, not to make enforcement decisions on their own. Results apply to Gemini 3.1 Pro with this codebook and prompt, on Malaysian TikTok videos.
+This is research code. Model flags are intended to prioritise videos for human review, not to make enforcement decisions on their own. Results apply to Gemini 3.1 Pro with this codebook and prompt, on the sampled Malaysian TikTok videos.
 
