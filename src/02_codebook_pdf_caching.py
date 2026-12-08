@@ -1,8 +1,11 @@
 import os
 import time
 import json
+from dotenv import load_dotenv
 from google import genai
 from google.genai import types
+
+load_dotenv()  # reads GEMINI_API_KEY from .env if present
 
 # Load API key securely from environment variables
 API_KEY = os.environ.get("GEMINI_API_KEY")
@@ -12,14 +15,14 @@ if not API_KEY:
 client = genai.Client(api_key=API_KEY)
 
 MODEL_ID = "gemini-3.1-pro-preview"
-CODEBOOK_PATH = os.path.join("data", "final_codebook.pdf")
+CODEBOOK_PATH = os.path.join("Codebook", "final_codebook.pdf")
 CACHE_INFO_FILE = "cache_info.json"
 
-# Load prompts from external text files
-with open(os.path.join("prompts", "system_instruction.txt"), "r") as f:
-    SYSTEM_INSTRUCTION = f.read()
+# Load prompts from external files (the user prompt/schema file contains JSON and is cached with the codebook)
+with open(os.path.join("prompt", "system_instruction.txt"), "r") as f:
+     SYSTEM_INSTRUCTION = f.read()
 
-with open(os.path.join("prompts", "user_prompt_schema.json"), "r") as f:
+with open(os.path.join("prompts", "user_prompt_schema.py"), "r") as f:
     USER_PROMPT_STATIC = f.read()
 
 print("📄 Initializing Forensic Audit Cache (PDF Mode)...")
