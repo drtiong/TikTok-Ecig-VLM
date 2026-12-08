@@ -22,8 +22,6 @@ Creator identifiers in Tier 2 are pseudonymised. The pseudonymisation key is not
 ```text
 TikTok-Ecig-VLM/
 ├── README.md
-├── LICENSE                          # add (see "License")
-├── CITATION.cff                     # add
 ├── requirements.txt                 # Python dependencies
 ├── .env.example                     # copy to .env and add your API key
 ├── .gitignore
