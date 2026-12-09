@@ -1,21 +1,42 @@
+====================================================================
+# Classification performance of Gemini 3.1 Pro against the human
+#     reference standard (validation set, n = 400)
+#
+# Seven performance metrics per strategy: sensitivity, specificity, PPV,
+# NPV, accuracy, F1-score and MCC. All 95% confidence intervals are
+# creator-cluster percentile bootstrap intervals (5,000 resamples,
+# random seed 2026): creators are resampled with replacement and all
+# videos of each sampled creator are kept.
+#
+# Usage:
+#   Rscript validation_metrics.R [validation_400.csv] [output_dir]
+# Defaults: data/validation_400.csv  output
+#
+# Input columns (one row per video):
+#   creator_id (or creator = TikTok URL), and for each strategy s in
+#   {product_placement, youth_appeal, viral_marketing, event_sponsorship,
+#   localization}: s (human reference) and s_gemini (model), coded yes/no.
+# Requires: ggplot2, scales
+# ====================================================================
+
+pkgs <- c("ggplot2", "scales")
+need <- pkgs[!vapply(pkgs, requireNamespace, logical(1), quietly = TRUE)]
+if (length(need) > 0) install.packages(need, repos = "https://cloud.r-project.org")
 suppressPackageStartupMessages({
   library(ggplot2)
-  library(binom)
   library(scales)
 })
 
-# ------------------------------------------------------------------------------
+# --------------------------------------------------------------------
 # 0. Settings
-# ------------------------------------------------------------------------------
+# --------------------------------------------------------------------
 args       <- commandArgs(trailingOnly = TRUE)
-input_file <- if (length(args) >= 1) args[1] else "data/validation_400.csv"
+input_file <- if (length(args) >= 1) args[1] else file.path("data", "validation_400.csv")
 out_dir    <- if (length(args) >= 2) args[2] else "output"
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 
-SEED      <- 2026
-B_METRICS <- 5000   # bootstrap resamples for metric CIs
-B_ICC     <- 2000   # bootstrap resamples for ICC CIs
-set.seed(SEED)
+SEED <- 2026   # random seed for the creator-cluster bootstrap
+B    <- 5000   # bootstrap resamples
 
 strategies <- c(
   "Product placement" = "product_placement",
@@ -25,17 +46,20 @@ strategies <- c(
   "Localization"      = "localization"
 )
 
-metric_names <- c(
-  "Sensitivity", "Specificity", "Precision (PPV)", "NPV", "Accuracy",
-  "F1", "MCC"
+metric_names <- c("Sensitivity", "Specificity", "PPV", "NPV", "Accuracy", "F1", "MCC")
+
+# Confusion matrices reported in Table 6.2 (used as a consistency check)
+expected <- data.frame(
+  Strategy = names(strategies),
+  TP = c(390, 307, 71, 43, 33),
+  FP = c(2, 6, 12, 1, 6),
+  FN = c(1, 55, 33, 4, 24),
+  TN = c(7, 32, 284, 352, 337)
 )
 
-# Metrics that are simple proportions (Wilson interval applies)
-wilson_metrics <- c("Sensitivity", "Specificity", "Precision (PPV)", "NPV", "Accuracy")
-
-# ------------------------------------------------------------------------------
+# --------------------------------------------------------------------
 # 1. Read and validate data
-# ------------------------------------------------------------------------------
+# --------------------------------------------------------------------
 dat <- read.csv(input_file, fileEncoding = "UTF-8-BOM",
                 stringsAsFactors = FALSE, check.names = FALSE)
 
@@ -66,20 +90,15 @@ for (s in strategies) {
   }
 }
 
-n_videos   <- nrow(dat)
-n_creators <- length(unique(dat$cid))
-m_bar      <- n_videos / n_creators
-m_w        <- sum(table(dat$cid)^2) / sum(table(dat$cid))   # size-weighted mean cluster size
-cat("Videos:", n_videos, " Creators:", n_creators,
-    " Mean videos/creator:", round(m_bar, 3),
-    " Max videos/creator:", max(table(dat$cid)), "\n")
-
+n_videos       <- nrow(dat)
 idx_by_creator <- split(seq_len(n_videos), dat$cid)
-K <- length(idx_by_creator)
+K              <- length(idx_by_creator)
+cat("Videos:", n_videos, " Creators:", K,
+    " Max videos per creator:", max(lengths(idx_by_creator)), "\n")
 
-# ------------------------------------------------------------------------------
+# --------------------------------------------------------------------
 # 2. Metric functions
-# ------------------------------------------------------------------------------
+# --------------------------------------------------------------------
 safe_div <- function(a, b) if (b == 0) NA_real_ else a / b
 
 cell_counts <- function(truth, pred) {
@@ -92,38 +111,15 @@ calc_metrics <- function(truth, pred) {
   tp <- as.numeric(cc["tp"]); fp <- as.numeric(cc["fp"])
   fn <- as.numeric(cc["fn"]); tn <- as.numeric(cc["tn"])
   n  <- tp + fp + fn + tn
-
-  se <- safe_div(tp, tp + fn)
-  sp <- safe_div(tn, tn + fp)
-
   mcc_den <- sqrt((tp + fp) * (tp + fn) * (tn + fp) * (tn + fn))
-
   c(
-    "Sensitivity"     = se,
-    "Specificity"     = sp,
-    "Precision (PPV)" = safe_div(tp, tp + fp),
-    "NPV"             = safe_div(tn, tn + fn),
-    "Accuracy"        = (tp + tn) / n,
-    "F1"              = safe_div(2 * tp, 2 * tp + fp + fn),   # positive class
-    "MCC"             = if (mcc_den == 0) NA_real_ else (tp * tn - fp * fn) / mcc_den
-  )
-}
-
-wilson_ci <- function(x, n) {
-  if (n == 0) return(c(NA_real_, NA_real_))
-  r <- binom::binom.confint(x = x, n = n, conf.level = 0.95, methods = "wilson")
-  c(r$lower, r$upper)
-}
-
-wilson_for <- function(metric, cc) {
-  tp <- cc["tp"]; fp <- cc["fp"]; fn <- cc["fn"]; tn <- cc["tn"]
-  switch(metric,
-    "Sensitivity" = wilson_ci(tp, tp + fn),
-    "Specificity" = wilson_ci(tn, tn + fp),
-    "Precision (PPV)" = wilson_ci(tp, tp + fp),
-    "NPV"         = wilson_ci(tn, tn + fn),
-    "Accuracy"    = wilson_ci(tp + tn, tp + fp + fn + tn),
-    c(NA_real_, NA_real_)
+    "Sensitivity" = safe_div(tp, tp + fn),
+    "Specificity" = safe_div(tn, tn + fp),
+    "PPV"         = safe_div(tp, tp + fp),
+    "NPV"         = safe_div(tn, tn + fn),
+    "Accuracy"    = (tp + tn) / n,
+    "F1"          = safe_div(2 * tp, 2 * tp + fp + fn),
+    "MCC"         = if (mcc_den == 0) NA_real_ else (tp * tn - fp * fn) / mcc_den
   )
 }
 
@@ -139,37 +135,10 @@ cluster_bootstrap <- function(truth, pred, B) {
   boot
 }
 
-# One-way ANOVA estimator of the intracluster correlation (binary outcome)
-icc_anova <- function(y, g) {
-  g  <- as.integer(factor(g))
-  k  <- max(g); N <- length(y)
-  ni <- tabulate(g, nbins = k)
-  means <- as.numeric(tapply(y, g, mean))
-  gm    <- mean(y)
-  ssb   <- sum(ni * (means - gm)^2)
-  ssw   <- sum((y - means[g])^2)
-  msb   <- ssb / (k - 1)
-  msw   <- ssw / (N - k)
-  n0    <- (N - sum(ni^2) / N) / (k - 1)
-  denom <- msb + (n0 - 1) * msw
-  if (denom == 0) return(NA_real_)
-  (msb - msw) / denom
-}
-
-icc_cluster_boot <- function(y, B) {
-  vals <- vapply(seq_len(B), function(b) {
-    s <- sample.int(K, K, replace = TRUE)
-    yy <- unlist(lapply(idx_by_creator[s], function(i) y[i]), use.names = FALSE)
-    gg <- rep(seq_along(s), times = lengths(idx_by_creator[s]))
-    icc_anova(yy, gg)
-  }, numeric(1))
-  quantile(vals, c(0.025, 0.975), na.rm = TRUE, names = FALSE)
-}
-
-# ------------------------------------------------------------------------------
+# --------------------------------------------------------------------
 # 3. Run all strategies
-# ------------------------------------------------------------------------------
-res_list <- list(); tab_list <- list(); icc_list <- list()
+# --------------------------------------------------------------------
+res_list <- list(); tab_list <- list()
 
 for (sname in names(strategies)) {
   col   <- strategies[[sname]]
@@ -181,93 +150,72 @@ for (sname in names(strategies)) {
   est <- calc_metrics(truth, pred)
 
   tab_list[[sname]] <- data.frame(
-    Strategy = sname, TP = cc["tp"], FP = cc["fp"], FN = cc["fn"], TN = cc["tn"],
-    Reference_positive = cc["tp"] + cc["fn"], Reference_negative = cc["tn"] + cc["fp"],
-    Reference_prevalence = (cc["tp"] + cc["fn"]) / n_videos,
-    Majority_class_accuracy = max(cc["tp"] + cc["fn"], cc["tn"] + cc["fp"]) / n_videos,
-    Always_yes_F1 = 2 * (cc["tp"] + cc["fn"]) / (n_videos + (cc["tp"] + cc["fn"])),
-    row.names = NULL
+    Strategy = sname,
+    TP = unname(cc["tp"]), FP = unname(cc["fp"]),
+    FN = unname(cc["fn"]), TN = unname(cc["tn"]),
+    Reference_positive   = unname(cc["tp"] + cc["fn"]),
+    Reference_negative   = unname(cc["tn"] + cc["fp"]),
+    Reference_prevalence = unname((cc["tp"] + cc["fn"]) / n_videos),
+    stringsAsFactors = FALSE
   )
 
-  boot <- cluster_bootstrap(truth, pred, B_METRICS)
+  set.seed(SEED)   # same seed for every strategy, so results do not depend on run order
+  boot <- cluster_bootstrap(truth, pred, B)
   ci   <- apply(boot, 2, function(v) {
     if (all(is.na(v))) c(NA_real_, NA_real_)
     else quantile(v, c(0.025, 0.975), na.rm = TRUE, names = FALSE)
   })
 
-  rows <- lapply(metric_names, function(m) {
-    w <- wilson_for(m, cc)
-    data.frame(
-      Strategy = sname, Metric = m, Estimate = unname(est[m]),
-      Cluster_lo = ci[1, m], Cluster_hi = ci[2, m],
-      Wilson_lo = w[1], Wilson_hi = w[2],
-      Undefined_replicates = sum(is.na(boot[, m])),
-      row.names = NULL
-    )
-  })
-  res_list[[sname]] <- do.call(rbind, rows)
-
-  icc_pt <- icc_anova(truth, dat$cid)
-  icc_ci <- icc_cluster_boot(truth, B_ICC)
-  err    <- as.integer(truth != pred)
-  icc_er <- icc_anova(err, dat$cid)
-  icc_list[[sname]] <- data.frame(
+  res_list[[sname]] <- data.frame(
     Strategy = sname,
-    ICC_reference = icc_pt, ICC_lo = icc_ci[1], ICC_hi = icc_ci[2],
-    Design_effect = 1 + (m_w - 1) * max(icc_pt, 0),
-    ICC_error_indicator = icc_er,
-    Design_effect_error = 1 + (m_w - 1) * max(icc_er, 0),
-    row.names = NULL
+    Metric   = metric_names,
+    Estimate = unname(est[metric_names]),
+    CI_lo    = unname(ci[1, metric_names]),
+    CI_hi    = unname(ci[2, metric_names]),
+    Undefined_replicates = vapply(metric_names, function(m) sum(is.na(boot[, m])), numeric(1)),
+    row.names = NULL, stringsAsFactors = FALSE
   )
 }
 
 res <- do.call(rbind, res_list); rownames(res) <- NULL
 tab <- do.call(rbind, tab_list); rownames(tab) <- NULL
-icc <- do.call(rbind, icc_list); rownames(icc) <- NULL
 
-# ------------------------------------------------------------------------------
-# 4. Consistency check against the confusion matrices used for the Bayesian
-#    misclassification adjustment (edit if your final matrices change)
-# ------------------------------------------------------------------------------
-expected <- data.frame(
-  Strategy = names(strategies),
-  TN = c(7, 32, 284, 352, 337), FP = c(2, 6, 12, 1, 6),
-  FN = c(1, 55, 33, 4, 24),     TP = c(390, 307, 71, 43, 33)
-)
-chk <- merge(tab[, c("Strategy", "TN", "FP", "FN", "TP")], expected,
+# --------------------------------------------------------------------
+# 4. Consistency check against Table 6.2 (and the Bayesian adjustment inputs)
+# --------------------------------------------------------------------
+chk <- merge(tab[, c("Strategy", "TP", "FP", "FN", "TN")], expected,
              by = "Strategy", suffixes = c("", "_expected"))
-if (any(chk$TN != chk$TN_expected | chk$FP != chk$FP_expected |
-        chk$FN != chk$FN_expected | chk$TP != chk$TP_expected)) {
-  warning("Confusion matrices differ from those used in the Bayesian adjustment script!")
+if (any(chk$TP != chk$TP_expected | chk$FP != chk$FP_expected |
+        chk$FN != chk$FN_expected | chk$TN != chk$TN_expected)) {
+  warning("Confusion matrices differ from Table 6.2 / the Bayesian adjustment inputs!")
 } else {
-  cat("Check passed: 2x2 tables match the Bayesian adjustment inputs.\n")
+  cat("Check passed: 2x2 tables match Table 6.2.\n")
 }
 
-# ------------------------------------------------------------------------------
+# --------------------------------------------------------------------
 # 5. Export tables
-# ------------------------------------------------------------------------------
+# --------------------------------------------------------------------
 write.csv(tab, file.path(out_dir, "validation_2x2_tables.csv"), row.names = FALSE)
 write.csv(res, file.path(out_dir, "validation_metrics_long.csv"), row.names = FALSE)
-write.csv(icc, file.path(out_dir, "icc_by_strategy.csv"), row.names = FALSE)
 
 fmt <- function(e, lo, hi) ifelse(is.na(e), "NA", sprintf("%.3f (%.3f-%.3f)", e, lo, hi))
-res$Primary <- fmt(res$Estimate, res$Cluster_lo, res$Cluster_hi)
+res$Primary <- fmt(res$Estimate, res$CI_lo, res$CI_hi)
 wide <- reshape(res[, c("Strategy", "Metric", "Primary")],
                 idvar = "Metric", timevar = "Strategy", direction = "wide")
 names(wide) <- sub("^Primary\\.", "", names(wide))
 wide <- wide[match(metric_names, wide$Metric), c("Metric", names(strategies))]
 write.csv(wide, file.path(out_dir, "validation_metrics_primary_table.csv"), row.names = FALSE)
 
-# ------------------------------------------------------------------------------
-# 6. Heatmaps (estimates; optional creator-cluster CI in each cell)
-# ------------------------------------------------------------------------------
+# --------------------------------------------------------------------
+# 6. Heatmaps (estimates, with creator-cluster 95% CI in each cell)
+# --------------------------------------------------------------------
 make_heatmap <- function(show_ci) {
   h <- res
   h$Metric   <- factor(h$Metric, levels = metric_names)
   h$Strategy <- factor(h$Strategy, levels = rev(names(strategies)))
   h$label <- if (show_ci) {
     ifelse(is.na(h$Estimate), "NA",
-           sprintf("%.2f\n(%.2f-%.2f)", h$Estimate, h$Cluster_lo, h$Cluster_hi))
+           sprintf("%.2f\n(%.2f-%.2f)", h$Estimate, h$CI_lo, h$CI_hi))
   } else {
     ifelse(is.na(h$Estimate), "NA", sprintf("%.2f", h$Estimate))
   }
@@ -302,14 +250,15 @@ ggsave(file.path(out_dir, "heatmap_all_metrics_with_CI.pdf"),
 ggsave(file.path(out_dir, "heatmap_all_metrics_estimates.png"),
        make_heatmap(FALSE), width = 8, height = 4, dpi = 300, bg = "white")
 
-# ------------------------------------------------------------------------------
-# 7. Console summary and session info
-# ------------------------------------------------------------------------------
+# --------------------------------------------------------------------
+# 7. Console summary and session information
+# --------------------------------------------------------------------
 print(tab, row.names = FALSE)
 print(wide, row.names = FALSE)
-print(icc, row.names = FALSE)
 und <- res[res$Undefined_replicates > 0, c("Strategy", "Metric", "Undefined_replicates")]
-if (nrow(und) > 0) { cat("\nUndefined bootstrap replicates (excluded):\n"); print(und, row.names = FALSE) }
-
+if (nrow(und) > 0) {
+  cat("\nUndefined bootstrap replicates (excluded):\n")
+  print(und, row.names = FALSE)
+}
 writeLines(capture.output(sessionInfo()), file.path(out_dir, "session_info.txt"))
 cat("\nDone. Outputs written to:", normalizePath(out_dir), "\n")
