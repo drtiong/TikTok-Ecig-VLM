@@ -144,51 +144,16 @@ calc_metrics <- function(truth, pred) {
   c("Sensitivity" = se, "Specificity" = sp,
     "PPV" = safe_div(tp, tp + fp), "NPV" = safe_div(tn, tn + fn),
     "Accuracy" = po, "Balanced accuracy" = (se + sp) / 2,
-    "F1 (yes)" = safe_div(2 * tp, 2 * tp + fp + fn),
-    "F1 (no)"  = safe_div(2 * tn, 2 * tn + fn + fp),
+    "F1" = safe_div(2 * tp, 2 * tp + fp + fn),
     "MCC" = if (mcc_den == 0) NA_real_ else (tp * tn - fp * fn) / mcc_den,
     "Cohen kappa" = if (pe == 1) NA_real_ else (po - pe) / (1 - pe),
     "Gwet AC1" = if (pe_g == 1) NA_real_ else (po - pe_g) / (1 - pe_g),
-    "PABAK" = 2 * po - 1)
 }
 
 wilson <- function(x, n) {
   if (n == 0) return(c(NA_real_, NA_real_))
   r <- binom::binom.confint(x = x, n = n, conf.level = 0.95, methods = "wilson")
   c(r$lower, r$upper)
-}
-
-# ------------------------------------------------------------------------------
-# Clustering: ICC, design effects, creator-cluster bootstrap
-# ------------------------------------------------------------------------------
-icc_anova <- function(y, g) {
-  g  <- as.integer(factor(g)); k <- max(g); N <- length(y)
-  if (k < 2) return(NA_real_)
-  ni <- tabulate(g, nbins = k)
-  mu <- as.numeric(tapply(y, g, mean)); gm <- mean(y)
-  msb <- sum(ni * (mu - gm)^2) / (k - 1)
-  msw <- sum((y - mu[g])^2) / (N - k)
-  n0  <- (N - sum(ni^2) / N) / (k - 1)
-  den <- msb + (n0 - 1) * msw
-  if (den == 0) NA_real_ else (msb - msw) / den
-}
-
-# Size-weighted mean cluster size (appropriate when cluster sizes vary widely)
-weighted_cluster_size <- function(cid) { sz <- table(cid); sum(sz^2) / sum(sz) }
-
-design_effect <- function(icc, m) 1 + (m - 1) * max(icc, 0, na.rm = TRUE)
-
-# Per-creator numerators and denominators for ratio estimators
-# `data` is a data frame with a `cid` column; xcols / ncols are COLUMN NAMES in it.
-cluster_tables <- function(data, xcols, ncols = NULL) {
-  g <- factor(data$cid)
-  agg <- function(col) as.numeric(tapply(as.numeric(data[[col]]), g, sum))
-  x <- vapply(xcols, agg, numeric(nlevels(g)))
-  if (is.null(dim(x))) x <- matrix(x, ncol = length(xcols))
-  n <- if (is.null(ncols)) matrix(as.numeric(table(g)), nrow = nlevels(g), ncol = ncol(x))
-       else { m <- vapply(ncols, agg, numeric(nlevels(g)))
-              if (is.null(dim(m))) matrix(m, ncol = length(ncols)) else m }
-  list(x = x, n = n, K = nlevels(g))
 }
 
 # Creator-cluster bootstrap of ratio estimators sum(x)/sum(n), same resample
