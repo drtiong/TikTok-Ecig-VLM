@@ -19,7 +19,9 @@ def extract_research_frames(video_path, c_dir=None):
     if fps <= 0 or total_frames <= 0:
         video.release()
         return []
-
+    if c_dir:
+        os.makedirs(c_dir, exist_ok=True)
+    
     # Phase 1: Catch the hooks in the first 3 seconds
     # Timestamps in milliseconds
     early_timestamps = [500, 1500, 2500]
@@ -30,6 +32,8 @@ def extract_research_frames(video_path, c_dir=None):
         success, frame = video.read()
         if success:
             frame_resized = cv2.resize(frame, TARGET_SIZE)
+            if c_dir:
+                cv2.imwrite(os.path.join(c_dir, f"frame_{ts:08d}.jpg"), frame_resized)            
             rgb_frame = cv2.cvtColor(frame_resized, cv2.COLOR_BGR2RGB)
             img = Image.fromarray(rgb_frame)
             extracted_images.append(img)
@@ -54,10 +58,19 @@ def extract_research_frames(video_path, c_dir=None):
                 # Optional: Save to local directory if c_dir is provided
                 if c_dir:
                     frame_path = os.path.join(c_dir, f"frame_even_{count:03d}.jpg")
-                    cv2.imwrite(frame_path, frame_resized)
+                    cv2.imwrite(os.path.join(c_dir, f"frame_{int(1000 * idx / fps):08d}.jpg"), frame_resized)
 
                 rgb_frame = cv2.cvtColor(frame_resized, cv2.COLOR_BGR2RGB)
                 img = Image.fromarray(rgb_frame)
                 extracted_images.append(img)
 
     video.release()
+    return extracted_images
+
+if __name__ == "__main__":
+    folder = os.path.join("data", "test run")
+    for fname in sorted(os.listdir(folder)):
+        if fname.lower().endswith((".mp4", ".mov", ".avi")):
+            frames = extract_research_frames(os.path.join(folder, fname),
+                                             os.path.join("output", "frame_cache", fname))
+            print(fname, len(frames), "frames")
