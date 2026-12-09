@@ -18,7 +18,7 @@
 #  * Figure: crude (cluster-bootstrap CI) versus adjusted (credible interval).
 #
 # Usage:
-#   Rscript bayesian_adjustment.R [deployment.csv] [validation.csv] [output_dir]
+#   Rscript deployment_bayesian_adjustment.R [deployment.csv] [validation.csv] [output_dir]
 # Defaults: data/deployment_787.csv  data/validation_400.csv  output
 #
 # Input columns:
