@@ -95,7 +95,7 @@ Run from the repository root, in order.
 
 **02_codebook_pdf_caching.py.** Uploads `Codebook/final_codebook.pdf` and stores it in the Gemini model cache together with the system instruction. This avoids reprocessing the codebook for every video and keeps the operational definitions fixed during batch inference.
 
-**03_gemini_inference.py.** Reads the extracted frames from `output/frame_cache/`, calls the cached model and requests structured JSON output for the five strategies. [CONFIRM and edit: "The schema permits yes, no or unsure for each strategy. A missing or invalid classification is exported as error, not as no.] Raw decisions are written to a CSV log.
+**03_gemini_inference.py.** Reads the extracted frames from `output/frame_cache/`, calls the cached model and requests structured JSON output for the five strategies. The schema permits yes, no or unsure for each strategy. A missing or invalid classification is exported as error, not as no. Raw decisions are written to a CSV log.
 
 
 Synthetic data verify that the code runs. They will not reproduce the manuscript numbers.
