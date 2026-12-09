@@ -22,8 +22,6 @@ analysis/
 │   ├── install_packages.R
 │   ├── utils.R                            shared helpers (sourced, not run)
 │   ├── validation_metrics.R
-│   ├── majority_baseline_comparison.R
-│   ├── deployment_clustering.R
 │   ├── deployment_bayesian_adjustment.R
 │   └──targeted_verification.R
 │   
@@ -63,21 +61,14 @@ Strategies: `product_placement`, `youth_appeal`, `viral_marketing`, `event_spons
 | Script | Produces |
 |---|---|
 | `validation_metrics.R` | Validation metrics with creator-cluster CIs, 2×2 tables, heatmaps 
-| `majority_baseline_comparison.R` | Model versus "label every video with the majority reference label": accuracy, F1, MCC and error counts |
-| `deployment_clustering.R` | Creators per video, ICC, design effects, crude proportions with cluster CIs |
 | `deployment_bayesian_adjustment.R` | Crude versus Bayesian-adjusted prevalence 
 | `targeted_verification.R` | PPV of flagged videos for the less common strategies
-| `supplementary_table_S1.R` | Supplementary Table S1: clustering in validation and deployment |
-
-
 
 ## Methods in brief
 
-- **Validation metrics:** sensitivity, specificity, PPV, NPV, accuracy, F1 (positive class) and MCC. Primary 95% CIs are creator-cluster percentile bootstrap intervals (5,000 resamples, seed 2026). [CONFIRM: Wilson intervals are used only in `deployment_clustering.R` and Supplementary Table S1 as the independent-video comparator. If `validation_metrics.R` still outputs Wilson intervals for validation metrics, say so here or remove them from the script.]
-- **Majority-class baseline:** a classifier labelling every video with the majority reference label, used where a strategy is positive in over 90% of validation videos. Accuracy and F1 are compared with paired creator-cluster bootstrap differences; NPV and MCC indicate whether the model adds information beyond the baseline.
-- **Clustering:** ICC by one-way ANOVA with a creator-bootstrap CI (unstable when the rarer label sits mostly in creators with a single video). Design effect 1 + (m_w − 1) × ICC, where m_w is the size-weighted mean cluster size. The empirical design effect is (cluster CI width ÷ Wilson CI width)², minimum 1, and effective n = N ÷ empirical design effect.
+- **Validation metrics:** sensitivity, specificity, PPV, NPV, accuracy, F1 and MCC. Primary 95% CIs are creator-cluster percentile bootstrap intervals (5,000 resamples, seed 2026). 
 - **Bayesian misclassification adjustment (primary):** `prevalence::truePrev` (JAGS). Beta(1,1) prior on true prevalence; sensitivity ~ Beta(TP+1, FN+1) and specificity ~ Beta(TN+1, FP+1) from the validation counts; 2 chains, 10,000 burn-in and 10,000 retained iterations; seed 42. The adjustment assumes validation sensitivity and specificity apply in deployment, so adjusted estimates are indicative.
-- **Targeted verification:** only Gemini-positive videos were reviewed, so only PPV can be estimated. Sensitivity, specificity, NPV, F1, MCC and accuracy are not estimable at this stage, and the results are not used in the Bayesian adjustment. PPV intervals are creator-cluster bootstrap intervals. [If expected PPV is dropped from the manuscript, delete that check from `targeted_verification.R`.]
+- **Targeted verification:** only Gemini-positive videos were reviewed, so only PPV can be estimated. Sensitivity, specificity, NPV, F1, MCC and accuracy are not estimable at this stage, and the results are not used in the Bayesian adjustment. PPV intervals are creator-cluster bootstrap intervals. 
 
 ## Notes
 
